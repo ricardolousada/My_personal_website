@@ -1,4 +1,4 @@
-import { authorizationError, readPostInput } from "@/lib/blogAdmin";
+import { authorizationError, readPostInput, storageFailure } from "@/lib/blogAdmin";
 import { createPost, listPosts } from "@/lib/posts";
 
 export const runtime = "nodejs";
@@ -12,6 +12,10 @@ export async function POST(request: Request) {
   if (authError) return authError;
   const input = await readPostInput(request);
   if (input instanceof Response) return input;
-  const post = await createPost(input.title, input.body);
-  return Response.json({ post }, { status: 201 });
+  try {
+    const post = await createPost(input.title, input.body);
+    return Response.json({ post }, { status: 201 });
+  } catch (error) {
+    return storageFailure(error);
+  }
 }

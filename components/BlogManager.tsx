@@ -59,7 +59,7 @@ export function BlogManager({ initialPosts }: { initialPosts: Post[] }) {
         },
         body: JSON.stringify({ title, body: editor.getHTML() }),
       });
-      const data = (await response.json()) as { post?: Post; error?: string };
+      const data = (await response.json().catch(() => ({ error: "The post could not be saved." }))) as { post?: Post; error?: string };
       if (!response.ok || !data.post) {
         setError(data.error || "The post could not be saved.");
         return;
@@ -84,7 +84,7 @@ export function BlogManager({ initialPosts }: { initialPosts: Post[] }) {
         method: "DELETE",
         headers: { Authorization: `Bearer ${key}` },
       });
-      const data = (await response.json()) as { error?: string };
+      const data = (await response.json().catch(() => ({ error: "The post could not be deleted." }))) as { error?: string };
       if (!response.ok) {
         setError(data.error || "The post could not be deleted.");
         return;

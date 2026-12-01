@@ -19,6 +19,19 @@ export async function readPostInput(request: Request): Promise<{ title: string; 
   return { title, body };
 }
 
+export function storageFailure(error: unknown) {
+  const code = typeof error === "object" && error && "code" in error ? String((error as { code?: string }).code ?? "") : "";
+  const readOnly = code === "EROFS" || code === "EPERM" || code === "EACCES";
+  return Response.json(
+    {
+      error: readOnly
+        ? "The live site cannot save posts because its disk is read-only."
+        : "The post could not be saved.",
+    },
+    { status: 500 },
+  );
+}
+
 export function authorizationError(request: Request) {
   if (!blogWriteKey()) {
     return Response.json({ error: "Writing is not configured. Set BLOG_WRITE_KEY in .env." }, { status: 500 });
