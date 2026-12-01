@@ -1,4 +1,5 @@
 import { randomBytes, timingSafeEqual } from "crypto";
+import { readFileSync } from "fs";
 import { mkdir, readFile, rename, writeFile } from "fs/promises";
 import path from "path";
 import sanitizeHtml from "sanitize-html";
@@ -92,8 +93,37 @@ export async function likePost(id: string): Promise<Post | null> {
   return post;
 }
 
+export function blogWriteKey(): string {
+  const fromEnv = process.env["BLOG_WRITE_KEY"]?.trim();
+  if (fromEnv) return fromEnv;
+  for (const file of [path.join(process.cwd(), ".env"), path.join(process.cwd(), "site", ".env")]) {
+    const value = readEnvValue(file, "BLOG_WRITE_KEY");
+    if (value) return value;
+  }
+  return "";
+}
+
+function readEnvValue(file: string, name: string): string {
+  try {
+    const text = readFileSync(file, "utf8");
+    for (const line of text.split(/\r?\n/)) {
+      const trimmed = line.trim();
+      if (!trimmed || trimmed.startsWith("#")) continue;
+      const separator = trimmed.indexOf("=");
+      if (separator === -1 || trimmed.slice(0, separator).trim() !== name) continue;
+      let value = trimmed.slice(separator + 1).trim();
+      const quoted = value.length >= 2 && (value.startsWith("\"") && value.endsWith("\"") || value.startsWith("'") && value.endsWith("'"));
+      if (quoted) value = value.slice(1, -1);
+      return value.trim();
+    }
+  } catch {
+    return "";
+  }
+  return "";
+}
+
 export function writeKeyMatches(input: string): boolean {
-  const secret = process.env.BLOG_WRITE_KEY?.trim() ?? "";
+  const secret = blogWriteKey();
   if (!secret || !input) return false;
   const given = Buffer.from(input.trim());
   const expected = Buffer.from(secret);

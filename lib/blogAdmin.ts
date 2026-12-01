@@ -1,4 +1,4 @@
-import { isPostBodyMeaningful, writeKeyMatches } from "@/lib/posts";
+import { blogWriteKey, isPostBodyMeaningful, writeKeyMatches } from "@/lib/posts";
 
 export async function readPostInput(request: Request): Promise<{ title: string; body: string } | Response> {
   let payload: unknown;
@@ -20,7 +20,7 @@ export async function readPostInput(request: Request): Promise<{ title: string; 
 }
 
 export function authorizationError(request: Request) {
-  if (!process.env.BLOG_WRITE_KEY?.trim()) {
+  if (!blogWriteKey()) {
     return Response.json({ error: "Writing is not configured. Set BLOG_WRITE_KEY in .env." }, { status: 500 });
   }
   const authorization = request.headers.get("authorization") ?? "";
