@@ -3,6 +3,7 @@ import { readFileSync } from "fs";
 import { mkdir, readFile, rename, writeFile } from "fs/promises";
 import path from "path";
 import sanitizeHtml from "sanitize-html";
+import { get, put } from "@vercel/blob";
 
 export type Post = {
   id: string;
@@ -14,6 +15,7 @@ export type Post = {
 };
 
 const file = path.join(process.cwd(), "data", "posts.json");
+const postsBlob = "posts.json";
 
 const richTextOptions: sanitizeHtml.IOptions = {
   allowedTags: ["p", "br", "strong", "b", "em", "i", "h2", "h3", "ul", "ol", "li", "blockquote", "pre", "code", "a"],
@@ -33,17 +35,36 @@ export function isPostBodyMeaningful(body: string) {
 }
 
 export async function listPosts(): Promise<Post[]> {
+  const stored = await readStoredPosts();
+  return stored ?? (await readFilePosts());
+}
+
+async function readStoredPosts(): Promise<Post[] | null> {
+  if (!process.env.BLOB_READ_WRITE_TOKEN && !process.env.BLOB_STORE_ID) return null;
   try {
-    const raw = await readFile(file, "utf8");
-    const data = JSON.parse(raw) as unknown;
-    if (!Array.isArray(data)) return [];
-    return data
-      .filter(isPost)
-      .map((post) => ({ ...post, body: sanitizePostBody(post.body), likes: Number.isSafeInteger(post.likes) && post.likes >= 0 ? post.likes : 0 }))
-      .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
+    const result = await get(postsBlob, { access: "private", useCache: false });
+    if (!result || result.statusCode !== 200 || !result.stream) return null;
+    return parsePosts(await new Response(result.stream).text());
+  } catch {
+    return null;
+  }
+}
+
+async function readFilePosts(): Promise<Post[]> {
+  try {
+    return parsePosts(await readFile(file, "utf8"));
   } catch {
     return [];
   }
+}
+
+function parsePosts(raw: string): Post[] {
+  const data = JSON.parse(raw) as unknown;
+  if (!Array.isArray(data)) return [];
+  return data
+    .filter(isPost)
+    .map((post) => ({ ...post, body: sanitizePostBody(post.body), likes: Number.isSafeInteger(post.likes) && post.likes >= 0 ? post.likes : 0 }))
+    .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
 }
 
 export async function getPost(id: string): Promise<Post | null> {
@@ -131,9 +152,20 @@ export function writeKeyMatches(input: string): boolean {
 }
 
 async function save(posts: Post[]) {
+  const json = JSON.stringify(posts, null, 2);
+  if (process.env.BLOB_READ_WRITE_TOKEN || process.env.BLOB_STORE_ID) {
+    await put(postsBlob, json, {
+      access: "private",
+      addRandomSuffix: false,
+      allowOverwrite: true,
+      contentType: "application/json",
+      cacheControlMaxAge: 60,
+    });
+    return;
+  }
   await mkdir(path.dirname(file), { recursive: true });
   const temporary = `${file}.${process.pid}.tmp`;
-  await writeFile(temporary, JSON.stringify(posts, null, 2), "utf8");
+  await writeFile(temporary, json, "utf8");
   await rename(temporary, file);
 }
 

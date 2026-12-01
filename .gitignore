@@ -17,3 +17,6 @@ repos.json
 
 # typescript
 next-env.d.ts
+
+.vercel
+.env*
